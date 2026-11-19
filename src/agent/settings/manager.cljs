@@ -45,6 +45,11 @@
    ;; the model to continue, instead of ending in silence. Off for benchmarks
    ;; that count every call.
    :empty-turn-nudge true
+   ;; Anthropic refuses an org-level key (one not scoped to a workspace)
+   ;; without an anthropic-workspace-id header. The id to send, for the
+   ;; built-in anthropic provider and claude-native; ANTHROPIC_WORKSPACE_ID
+   ;; overrides, `/login anthropic` can save one. nil: key is workspace-scoped.
+   :anthropic-workspace-id nil
    ;; Session logs compress to about 13% of their size (0.82MB -> 0.11MB in 2ms,
    ;; measured), so an old sessions directory is mostly air. Off by default:
    ;; archive-after-days 0 means never, and any positive number compresses

@@ -20,10 +20,15 @@
     (or (credentials/run-key provider)
         (if (seq (str (or v ""))) v (credentials/read-credential provider)))))
 
-(defn- builtin-model [provider create]
+(defn- builtin-model [provider create settings]
   (fn [id]
     (if-let [k (api-key provider)]
-      ((create #js {:apiKey k}) id)
+      ;; Only the real Anthropic endpoint gets the workspace header: openai
+      ;; and google share this factory and must never see it.
+      ((create (cond-> #js {:apiKey k}
+                 (= provider "anthropic")
+                 (doto (aset "headers" (credentials/anthropic-headers settings)))))
+       id)
       (throw (js/Error. (str "No " provider " API key. Set " (get key-env provider)
                              " or run /login " provider "."))))))
 
@@ -49,11 +54,17 @@
 (def ^:private google-models
   [{:id "gemini-2.0-flash" :name "Gemini 2.0 Flash"}])
 
-(def builtin-providers
-  "Built-in LLM providers registered in the provider registry at startup."
-  {"anthropic" {:create-model (builtin-model "anthropic" createAnthropic)
+(defn builtin-providers-for
+  "Built-in LLM providers for the registry, reading `settings` (merged map)
+   for what the key alone cannot say — today the Anthropic workspace id."
+  [settings]
+  {"anthropic" {:create-model (builtin-model "anthropic" createAnthropic settings)
                 :models       anthropic-models}
-   "openai"    {:create-model (builtin-model "openai" createOpenAI)
+   "openai"    {:create-model (builtin-model "openai" createOpenAI settings)
                 :models       openai-models}
-   "google"    {:create-model (builtin-model "google" createGoogleGenerativeAI)
+   "google"    {:create-model (builtin-model "google" createGoogleGenerativeAI settings)
                 :models       google-models}})
+
+(def builtin-providers
+  "The built-ins with no settings: env and credentials only."
+  (builtin-providers-for {}))

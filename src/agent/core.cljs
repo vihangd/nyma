@@ -7,7 +7,7 @@
             [agent.middleware :refer [create-pipeline]]
             [agent.state :refer [create-agent-store]]
             [agent.providers.registry :refer [create-provider-registry]]
-            [agent.providers.builtins :refer [builtin-providers]]
+            [agent.providers.builtins :refer [builtin-providers-for]]
             [agent.model-info :refer [create-model-registry]]
             [agent.tool-metadata :as tool-metadata]
             [agent.keybinding-registry :as kbr]
@@ -75,8 +75,16 @@
         ;; Keybinding registry — action-id → combo, built from defaults
         ;; + optional user overrides (applied later by cli.cljs).
         keybinding-registry (atom (kbr/create-registry))
+        ;; cli.cljs passes the settings MANAGER here, not a settings map — it
+        ;; is a record of :get/:set-override/:apply-overrides. Reading a config
+        ;; key straight off it always returned nil, so every value below
+        ;; silently fell back to its default and nothing a user configured
+        ;; applied. Tests pass a plain map, so accept both.
+        merged-settings   (if (and settings (fn? (:get settings)))
+                            ((:get settings))
+                            (or settings {}))
         ;; Autocomplete provider registry — fresh per agent.
-        provider-registry (create-provider-registry builtin-providers)
+        provider-registry (create-provider-registry (builtin-providers-for merged-settings))
         ;; Seeded from --thinking / settings :thinking, both of which used to be
         ;; parsed and dropped. "off" sends no reasoning parameter at all.
         thinking-level    (atom (let [t (str (or thinking "off"))]
@@ -101,14 +109,6 @@
                                  :permission-mode     "default"})
         ;; Event-sourced store shares the same atom as :state
         store             (create-agent-store @state state)
-        ;; cli.cljs passes the settings MANAGER here, not a settings map — it
-        ;; is a record of :get/:set-override/:apply-overrides. Reading a config
-        ;; key straight off it always returned nil, so every value below
-        ;; silently fell back to its default and nothing a user configured
-        ;; applied. Tests pass a plain map, so accept both.
-        merged-settings   (if (and settings (fn? (:get settings)))
-                            ((:get settings))
-                            (or settings {}))
         _                 (when-let [bad (seq (pricing/apply-user-prices! (get merged-settings :pricing)))]
                             (d/warn "settings" (str "pricing: ignored " (.join (clj->js bad) ", ")
                                                     " — each must be [input output] or [input output cache-read cache-write], USD per 1M")))]

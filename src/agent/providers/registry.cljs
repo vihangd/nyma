@@ -9,7 +9,7 @@
 (def ^:private config-keys
   "Kebab-case keys a provider config may spell in camelCase. Sub-map keys
    are listed under their parent."
-  {:top   [:create-model :base-url :api-key-env :max-tokens :overhead-tokens]
+  {:top   [:create-model :base-url :api-key-env :max-tokens :overhead-tokens :headers]
    :oauth [:get-api-key :refresh-token]})
 
 (defn- normalize-keys
@@ -83,10 +83,13 @@
                               :headers   #js {"anthropic-beta"
                                               "oauth-2025-04-20,interleaved-thinking-2025-05-14"}})
                         model-id)
-                  ;; Standard API key
+                  ;; Standard API key. `headers` is whatever the entry
+                  ;; declares and nothing else: no implicit workspace id, this
+                  ;; endpoint may not be Anthropic's.
                        ((createAnthropic
-                         #js {:apiKey  key
-                              :baseURL (:base-url config)})
+                         (cond-> #js {:apiKey  key
+                                      :baseURL (:base-url config)}
+                           (:headers config) (doto (aset "headers" (clj->js (:headers config))))))
                         model-id))
                      ;; `openai-compatible` means Chat Completions. Calling the provider
                      ;; directly picks /responses in @ai-sdk/openai 4, which

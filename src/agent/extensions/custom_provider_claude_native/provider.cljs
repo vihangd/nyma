@@ -12,15 +12,19 @@
 
 ;; ── Request helpers ──────────────────────────────────────────
 
-(defn- build-headers
+(defn build-headers
   "Build Anthropic request headers. `extra-beta` is an optional comma-joined
-   string of additional beta features (e.g. 'advisor-tool-2026-03-01')."
-  [api-key & [extra-beta]]
+   string of additional beta features (e.g. 'advisor-tool-2026-03-01');
+   `workspace-id` is sent as anthropic-workspace-id when set (an org-level
+   key is refused without it)."
+  [api-key & [extra-beta workspace-id]]
   (let [h #js {"x-api-key"         api-key
                "anthropic-version" anthropic-version
                "content-type"      "application/json"}]
     (when (seq extra-beta)
       (aset h "anthropic-beta" extra-beta))
+    (when (seq (str (or workspace-id "")))
+      (aset h "anthropic-workspace-id" workspace-id))
     h))
 
 (defn- extract-beta-flags
@@ -40,7 +44,7 @@
 (defn ^:async do-stream
   "Implements LanguageModelV3.doStream.
    Returns {stream, request, response, warnings}."
-  [model-id api-key opts]
+  [model-id api-key opts & [workspace-id]]
   (let [tools-arr (tools/tools->anthropic (.-tools opts))
         tool-ch   (tools/tool-choice->anthropic (.-toolChoice opts))
         base-map  (msgs/build-request-body model-id opts)
@@ -58,7 +62,7 @@
                     (conj "compact-2026-09-04"))
         beta      (let [b (concat (some-> (extract-beta-flags opts) (.split ",")) body-beta)]
                     (when (seq b) (.join (clj->js (distinct b)) ",")))
-        headers   (build-headers api-key beta)
+        headers   (build-headers api-key beta workspace-id)
         abort-sig (.-abortSignal opts)
         fetch-opts #js {:method  "POST"
                         :headers headers
@@ -102,8 +106,8 @@
 (defn ^:async do-generate
   "Implements LanguageModelV3.doGenerate by accumulating the stream.
    Collects text parts and tool-call parts; returns V3 GenerateResult shape."
-  [model-id api-key opts]
-  (let [stream-res  (js-await (do-stream model-id api-key opts))
+  [model-id api-key opts & [workspace-id]]
+  (let [stream-res  (js-await (do-stream model-id api-key opts workspace-id))
         stream      (.-stream stream-res)
         reader      (.getReader stream)
         text-buf    (atom [])
@@ -155,11 +159,11 @@
 
 (defn create-model
   "Return a LanguageModelV3-shaped JS object for the given model-id.
-   `api-key` is resolved at factory call time."
-  [model-id api-key]
+   `api-key` (and the optional `workspace-id`) are resolved at factory call time."
+  [model-id api-key & [workspace-id]]
   #js {:specificationVersion "v3"
        :provider             "claude-native"
        :modelId              model-id
        :supportedUrls        #js {}
-       :doStream             (fn [opts] (do-stream model-id api-key opts))
-       :doGenerate           (fn [opts] (do-generate model-id api-key opts))})
+       :doStream             (fn [opts] (do-stream model-id api-key opts workspace-id))
+       :doGenerate           (fn [opts] (do-generate model-id api-key opts workspace-id))})

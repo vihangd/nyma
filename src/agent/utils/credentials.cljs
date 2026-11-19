@@ -84,6 +84,25 @@
 
 (defn run-key [provider-name] (get @run-keys (str provider-name)))
 
+(defn anthropic-workspace-id
+  "The workspace an org-level Anthropic key must name (Anthropic answers 400
+   \"This API key is not scoped to a workspace\" without it). ANTHROPIC_WORKSPACE_ID,
+   else settings `anthropic-workspace-id`, else the credential of that name
+   (`/login anthropic` asks for it). nil when none: a workspace-scoped key needs
+   no header."
+  [settings]
+  (let [env (aget js/process.env "ANTHROPIC_WORKSPACE_ID")
+        cfg (get settings :anthropic-workspace-id)]
+    (cond (seq (str (or env ""))) env
+          (seq (str (or cfg ""))) cfg
+          :else (read-credential "anthropic-workspace-id"))))
+
+(defn anthropic-headers
+  "Provider-level headers for a request to api.anthropic.com, or nil."
+  [settings]
+  (when-let [ws (anthropic-workspace-id settings)]
+    #js {"anthropic-workspace-id" ws}))
+
 (defn read-credential
   "Saved key for `provider-name`, or nil.
 

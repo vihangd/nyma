@@ -285,6 +285,9 @@
    :credential-name (entry-get e "credentialName" "credential-name")
    :credential-fallbacks (or (entry-get e "credentialFallbacks" "credential-fallbacks") [])
    :api         (or (entry-get e "api" "api") "openai-compatible")
+   ;; Extra request headers, sent as written — e.g. anthropic-workspace-id on
+   ;; an entry that fronts Anthropic itself with an org-level key.
+   :headers     (entry-get e "headers" "headers")
    ;; Absent means "yes" — a gateway's whole point is that we don't know its
    ;; catalogue. entry-get-bool, not entry-get: the latter chains with `or`, so
    ;; an explicit `"discover": false` was collapsed to nil and turned back on.
@@ -521,6 +524,7 @@
         :anthropic
         ((createAnthropic (cond-> #js {:apiKey  key
                                        :baseURL (:base-url entry)}
+                            (:headers entry) (doto (aset "headers" (clj->js (:headers entry))))
                             (:sort entry) (doto (aset "fetch" (sort-fetch entry)))))
          model-id)
 
@@ -528,6 +532,7 @@
         :responses
         (.responses (createOpenAI (cond-> #js {:apiKey  key
                                                :baseURL (:base-url entry)}
+                                    (:headers entry) (doto (aset "headers" (clj->js (:headers entry))))
                                     (:sort entry) (doto (aset "fetch" (sort-fetch entry)))))
                     model-id)
 
@@ -535,6 +540,7 @@
         ;; `reasoning_content` and need it replayed on later turns.
         (.chat (createOpenAI #js {:apiKey        key
                                   :baseURL       (:base-url entry)
+                                  :headers       (some-> (:headers entry) clj->js)
                                  
                                   ;; Gateways relay models that sometimes emit a
                                   ;; tool call as PROSE instead of tool_calls —

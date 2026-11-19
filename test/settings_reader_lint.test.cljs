@@ -172,7 +172,9 @@
    "custom_provider_relay"
    "its setting is the top-level `providers` ARRAY; manifest-defaults expresses section -> {key -> default} only, and would register array indices as keys"
    "custom_provider_local"
-   "same shape as relay: the top-level `local-models` ARRAY cannot be expressed as a section of keys"})
+   "same shape as relay: the top-level `local-models` ARRAY cannot be expressed as a section of keys"
+   "custom_provider_claude_native"
+   "reads only the core `anthropic-workspace-id` key, which belongs to settings/manager and is shared with the built-in anthropic provider"})
 
 (describe "manifest-declared extension settings" (fn []
 
