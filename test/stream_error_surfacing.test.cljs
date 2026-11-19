@@ -68,6 +68,8 @@
                 (catch :default e (str (.-message e))))]
       ;; The thrown error names the cause, not just the SDK's sentence.
       (-> (expect (str msg)) (.toContain "Unknown Model"))
+      ;; the SDK's generic half is dropped, not prefixed
+      (-> (expect (str msg)) (.not.toContain "No output generated"))
       ;; …and the same fact reached the bus, where escalate's failover reads it.
       (-> (expect (str @seen)) (.toContain "Unknown Model")))))
 

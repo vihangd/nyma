@@ -1040,8 +1040,13 @@
                                                ;; because this is the last point that still has
                                                ;; both halves in hand.
                                                (when-let [se @stream-error]
+                                                 ;; The generic half names nothing the stream's
+                                                 ;; half does not; keep only a message that says more.
                                                  (try (aset e "message"
-                                                            (str (or (.-message e) "") " — " se))
+                                                            (let [m (str (or (.-message e) ""))]
+                                                              (if (str/starts-with? m "No output generated")
+                                                                (str se)
+                                                                (str m " — " se))))
                                                       (aset e "cause" se)
                                                       (catch :default _ nil)))
                                                (throw e)))
