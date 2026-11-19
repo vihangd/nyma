@@ -61,3 +61,5 @@ Or set it as the default in `~/.nyma/settings.json`:
 ## Capabilities required
 
 `providers`, `model`
+
+An API key not scoped to a workspace needs `ANTHROPIC_WORKSPACE_ID` (or the `anthropic-workspace-id` setting, or the id saved by `/login anthropic`); it is sent as `anthropic-workspace-id`.

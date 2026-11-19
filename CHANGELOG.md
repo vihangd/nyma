@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Anthropic refuses an API key that is not scoped to a workspace unless the
+  request names one (`anthropic-workspace-id`). nyma could not send it. The id
+  now comes from `ANTHROPIC_WORKSPACE_ID`, the `anthropic-workspace-id` setting,
+  or `/login anthropic`, which asks for it after the key. It is sent only by the
+  built-in `anthropic` provider and `claude-native`; relay entries and other
+  declared providers take a generic `headers` map instead and never get it
+  implicitly.
+- The error hint for that 400 says what to set, and the SDK's "No output
+  generated. Check the stream for errors." prefix is dropped when a real cause
+  follows it.
+
 ## 0.13.2 — 2026-11-19
 
 ### Fixed

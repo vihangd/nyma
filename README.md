@@ -69,7 +69,8 @@ user input → loop.cljs → middleware pipeline → tool.execute
 - [Bun](https://bun.sh) 1.4.2 or later (the markdown renderer is `Bun.markdown`; CI pins 1.4.2)
 - [Node.js](https://nodejs.org) (v18+ for squint CLI)
 - An API key for at least one LLM provider:
-  - `ANTHROPIC_API_KEY` for Claude (default)
+  - `ANTHROPIC_API_KEY` for Claude (default); a key not scoped to a workspace also needs
+    `ANTHROPIC_WORKSPACE_ID` (or the `anthropic-workspace-id` setting, or `/login anthropic`)
   - `OPENAI_API_KEY` for OpenAI
   - `GOOGLE_GENERATIVE_AI_API_KEY` for Google
 
@@ -744,6 +745,7 @@ before relying on a value here.
   "max-steps": 100,
   "step-cap-report": true,
   "empty-turn-nudge": true,
+  "anthropic-workspace-id": null,
   "dev": { "watch-extensions": false, "eval": false },
   "extensions": {},
   "context-files": ["AGENTS.md", "CLAUDE.md"],

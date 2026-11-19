@@ -75,6 +75,7 @@ replace it.
 | `apiKeyEnv` | — | Env var holding the key. |
 | `credentialName` | `name` | Which `/login` entry to read, for gateways registered twice. |
 | `api` | `openai-compatible` | Or `anthropic` (Messages API), or `openai-responses`. |
+| `headers` | *(none)* | Extra request headers, sent as written on every call — e.g. `{"anthropic-workspace-id": "wrkspc_…"}` on an entry that fronts Anthropic with an org-level key. Nothing is added implicitly. |
 | `discover` | `true` | Fetch the model list from `GET <baseUrl>/models`. |
 | `catalogUrl` | *(none)* | Absolute URL of a richer catalog to discover from instead. See below. |
 | `group` | *(none)* | New API billing group the token was minted in (`Kiro-Claude-1`). Prices the catalogue from the relay's public `/api/pricing` and narrows it to what the group serves. See [billing groups](#openlux-billing-groups-kiro--codex). |
