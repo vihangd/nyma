@@ -133,10 +133,13 @@
   (let [raw (str (or msg ""))
         m   (str/lower-case raw)
         has (fn [& subs] (boolean (some (fn [x] (.includes m x)) subs)))]
-    (str raw
+    (str (str/replace raw #"^No output generated\. Check the stream for errors\. — " "")
          (cond
            (has "context" "too long" "maximum" "context_length")
            " — run /compact"
+
+           (has "anthropic-workspace-id")
+           " — set ANTHROPIC_WORKSPACE_ID, or run /login anthropic and enter the workspace ID"
 
            (has "401" "invalid api key" "invalid x-api-key" "invalid_api_key"
                 "api key" "api_key" "unauthorized" "authentication")

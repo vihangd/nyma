@@ -622,8 +622,18 @@
               ;; "empty" look the same to a reader, and treating them the same
               ;; here would drop every other provider's key.
               (notify ctx error "error")
-              (let [dir (str (.. js/process -env -HOME) "/.nyma")]
+              (let [dir (str (.. js/process -env -HOME) "/.nyma")
+                    ;; An org-level Anthropic key needs a workspace id on every
+                    ;; request; a scoped key must not carry a stale one.
+                    ws  (when (= provider "anthropic")
+                          (some-> (js-await (.input (.-ui ctx)
+                                                    "Workspace ID (blank if the key is scoped to a workspace):" "wrkspc_..."))
+                                  .trim))]
                 (aset ok provider (.trim key))
+                (when (= provider "anthropic")
+                  (if (seq ws)
+                    (aset ok "anthropic-workspace-id" ws)
+                    (js-delete ok "anthropic-workspace-id")))
                 (when-not (fs/existsSync dir)
                   (fs/mkdirSync dir #js {:recursive true :mode 0700}))
                 (fs/writeFileSync cred-path (js/JSON.stringify ok nil 2)
@@ -632,7 +642,8 @@
                 ;; mode through the write — this is the half that fixes the
                 ;; ones already on disk.
                 (creds-util/harden! cred-path)
-                (notify ctx (str "Saved " provider " API key"))))))))))
+                (notify ctx (str "Saved " provider " API key"
+                                 (when (seq ws) " and workspace ID")))))))))))
 
 (defn ^:async handle-login
   "Handle /login command.
