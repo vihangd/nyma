@@ -20,18 +20,28 @@ export ANTHROPIC_API_KEY=...                                # or the key for whi
 PYTHONPATH=bench/terminal-bench harbor run \
   -d terminal-bench/terminal-bench -l 20 -n 4 \
   -m anthropic/claude-sonnet-5-5 \
-  --agent-import-path nyma_agent:Nyma -o bench/results/tb
+  --agent nyma_agent:Nyma -o bench/results/tb
 ```
 
 Datasets on the hub: `terminal-bench/terminal-bench` (66 tasks), `terminal-bench/terminal-bench-2`
 and `-2-1` (89). `-l` caps the task count, `-t` runs one task, `-n` sets concurrency.
 
-## Host requirement: real x86-64, or Rosetta
+## Host requirement: x86-64, or Rosetta on Apple Silicon
 
-Task images are linux/amd64. On an Apple Silicon Mac, Docker runs them under
-**qemu user emulation**, and Bun (JavaScriptCore) aborts there at startup —
-`ASSERTION FAILED: MemoryExhaustion … qemu: uncaught target signal 6`
-(smoke run, 2026-10-07: install and upload worked; the binary died in 56 ms
-before any model call). Run the benchmark on an x86-64 Linux host, or enable
-Rosetta for amd64 containers in Docker/Rancher Desktop (VZ + Rosetta), which
-runs the x64 binary natively translated instead of under qemu.
+Task images are linux/amd64. Under qemu user emulation Bun aborts at startup
+(`ASSERTION FAILED: MemoryExhaustion`, 2026-10-07). With Rosetta for amd64
+containers (Rancher/Docker Desktop on VZ) the x64 binary runs: checked
+2026-12-09 on UltraTerminal tasks. Build it with `--target=bun-linux-x64-baseline`.
+
+## Local model (vLLM)
+
+`NYMA_SETTINGS=<file>` copies a settings.json into the container, e.g. one with a
+`local-models` entry pointing at a vLLM server:
+
+```bash
+NYMA_SETTINGS=vllm.json PYTHONPATH=bench/terminal-bench harbor run -p <task-or-dataset-dir> \
+  --agent nyma_agent:Nyma -m vllm/unsloth/Qwen3.8-27B-NVFP4 -o bench/results/ut
+```
+
+UltraTerminal (`harness-hub/UltraTerminal`) tasks are Harbor dirs under `tasks/`.
+Its data-analysis tasks pull inputs from an HF bucket at start and need `HF_TOKEN`.

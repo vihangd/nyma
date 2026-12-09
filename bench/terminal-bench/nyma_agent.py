@@ -21,17 +21,23 @@ from pathlib import Path
 from typing import override
 
 from harbor.agents.installed.base import BaseInstalledAgent, with_prompt_template
-from harbor.agents.model_connection import ModelConnectionSpec
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
 
 REPO = Path(__file__).resolve().parents[2]
 BIN_DIR = Path(os.environ.get("NYMA_BIN_DIR", REPO))
 REMOTE_BIN = "/usr/local/bin/nyma"
+# Optional settings.json for the run (e.g. a `local-models` entry for a vLLM box).
+SETTINGS = os.environ.get("NYMA_SETTINGS")
+REMOTE_SETTINGS = "/tmp/nyma-settings.json"
+
+
+# Provider keys forwarded into the container when set on the host.
+KEY_VARS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "ZAI_API_KEY",
+            "DEEPSEEK_API_KEY", "OPENROUTER_API_KEY", "OPENLUX_API_KEY")
 
 
 class Nyma(BaseInstalledAgent):
-    MODEL_CONNECTION = ModelConnectionSpec(passthrough=True)
 
     @staticmethod
     @override
@@ -57,6 +63,9 @@ class Nyma(BaseInstalledAgent):
             )
         await environment.upload_file(local, REMOTE_BIN)
         await environment.exec(f"chmod +x {REMOTE_BIN} && {REMOTE_BIN} --version")
+        if SETTINGS:
+            await environment.upload_file(Path(SETTINGS), REMOTE_SETTINGS)
+            await environment.exec(f"chmod 644 {REMOTE_SETTINGS}")
 
     @override
     def populate_context_post_run(self, context: AgentContext) -> None:
@@ -72,9 +81,11 @@ class Nyma(BaseInstalledAgent):
         await self.exec_as_agent(
             environment,
             command=(
-                f"{REMOTE_BIN} -p --output-format stream-json --permission-mode full-auto "
+                (f"mkdir -p ~/.nyma && cp {REMOTE_SETTINGS} ~/.nyma/settings.json && " if SETTINGS else "")
+                + f"{REMOTE_BIN} -p --output-format stream-json --permission-mode full-auto "
                 f"--no-session --max-steps 200 --model {shlex.quote(self.model_name)} "
                 f"{shlex.quote(instruction)} 2>&1 | tee /logs/agent/nyma.jsonl"
             ),
-            env={**self.model_connection.env, "NYMA_NO_MODEL_DISCOVERY": "1"},
+            env={**{k: os.environ[k] for k in KEY_VARS if k in os.environ},
+                 "NYMA_NO_MODEL_DISCOVERY": "1"},
         )
