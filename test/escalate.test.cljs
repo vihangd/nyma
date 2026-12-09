@@ -705,6 +705,14 @@
           (doseq [_ (range 6)] (esc/on-tool-complete api (tool-done "bash" "same")))
           (-> (expect (:stop-run @st)) (.toBe true))
           (-> (expect (:repeat-stopped @st)) (.toBe "bash")))))
+  (it "a counter in the command does not hide a loop"
+      (fn []
+        (let [c (collector) st (atom {:model "zen/cheap-1"}) api (fake-api st c)]
+          (doseq [i (range 6)]
+            (esc/on-tool-complete api #js {:toolName "bash"
+                                           :args #js {:command (str "mkdir empty" i " && ls -la empty" i)}
+                                           :result (str "total 8 Dec  9 09:4" i " .")}))
+          (-> (expect (:stop-run @st)) (.toBe true)))))
   (it "waiting on a background subagent is not a repeat"
       (fn []
         (let [c (collector) st (atom {:model "zen/cheap-1"}) api (fake-api st c)]

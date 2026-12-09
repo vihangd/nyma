@@ -558,8 +558,7 @@
                (not (.-cancelled data))
                (not (.-nested data))
                (not (tool-metadata/matches-any-tool-name? tool polling-tools)))
-      (let [sig  (str (stall/tool-call-sig tool (.-args data))
-                      "=" (stall/result-fingerprint (.-result data)))
+      (let [sig  (stall/loop-sig tool (.-args data) (.-result data))
             sigs (:repeat-sigs (swap! st update :repeat-sigs
                                       (fn [v] (vec (take-last (* 2 n stall/max-cycle)
                                                               (conj (or v []) sig))))))]

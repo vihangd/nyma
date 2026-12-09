@@ -41,3 +41,22 @@
   (it "a pass that did nothing has no digest"
       (fn [] (-> (expect (stall/digest-text {})) (.toBe ""))))))
 
+
+(describe "stall:loop-sig" (fn []
+  (let [cmd (fn [i] #js {:command (str "mkdir -p empty" i " && /app/extractor empty" i ".tar out; ls -la out")})
+        out (fn [t] (str "EXIT=0\ntotal 8\ndrwxr-xr-x 2 root root 4096 Dec  9 " t " .\n"))]
+    (it "a counter in the command and a clock in the output are one call repeated"
+        (fn [] (-> (expect (stall/loop-sig "bash" (cmd 94) (out "09:48")))
+                   (.toBe (stall/loop-sig "bash" (cmd 95) (out "09:49"))))))
+    (it "a changed count in the output is not a repeat"
+        (fn [] (-> (expect (stall/loop-sig "bash" (cmd 1) "5 failed"))
+                   (.not.toBe (stall/loop-sig "bash" (cmd 1) "3 failed")))))
+    (it "edit-tool input keeps its digits"
+        (fn [] (-> (expect (stall/loop-sig "write" #js {:path "a" :content "x=1"} "ok"))
+                   (.not.toBe (stall/loop-sig "write" #js {:path "a" :content "x=2"} "ok")))))
+    (it "a content hash still tells outputs apart"
+        (fn [] (-> (expect (stall/mask-volatile "9f86d081884c7d65 a.txt"))
+                   (.toBe "9f86d081884c7d65 a.txt"))))
+    (it "masks dates, durations, uuids and addresses"
+        (fn [] (-> (expect (stall/mask-volatile "2026-12-09T09:48:01Z took 0.53s id 123e4567-e89b-12d3-a456-426614174000 at 0x7ffd tmp.AbC123x"))
+                   (.toBe "# took # id # at # #")))))))

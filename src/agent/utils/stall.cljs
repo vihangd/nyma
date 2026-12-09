@@ -24,6 +24,41 @@
   (str tool-name ":" (try (js/JSON.stringify args)
                           (catch :default _ (str args)))))
 
+(def ^:private exact-arg-tools
+  "Tools whose input IS the work: new content with the same \"ok\" is progress."
+  #{"edit" "write" "multi_edit"})
+
+(def ^:private volatile-res
+  "Values that change on every run of the same command: dates, clock times,
+   `ls -l` month-day, durations, UUIDs, 0x addresses, mktemp names. Bare hex is
+   left alone, so a content hash still tells two outputs apart."
+  [#"\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?"
+   #"\b\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\b"
+   #"\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\b"
+   #"\b\d+(?:\.\d+)?\s?(?:ms|s|sec|secs|seconds)\b"
+   #"(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b"
+   #"(?i)\b0x[0-9a-f]+\b"
+   #"\btmp\.[A-Za-z0-9]{6,}\b"])
+
+(defn mask-volatile
+  "`s` with its run-to-run values replaced by `#`. Other digits stay: \"3 failed\"
+   after \"5 failed\" is progress. Pure."
+  [s]
+  (reduce (fn [acc re] (str/replace acc (js/RegExp. (.-source re) (str (.-flags re) "g")) "#"))
+          (str (or s "")) volatile-res))
+
+(defn loop-sig
+  "A call and its result, as the repeat detector compares them. Digits in the
+   input are masked, so `mkdir empty94` then `mkdir empty95` is one call
+   repeated (a 2026-12 Qwen run made 200 of them); edit-tool input is not.
+   The result keeps its digits except the volatile ones above. Pure."
+  [tool-name args result]
+  (let [sig (tool-call-sig tool-name args)]
+    (str (if (tool-metadata/matches-any-tool-name? tool-name exact-arg-tools)
+           sig
+           (str/replace sig #"\d+" "#"))
+         "=" (result-fingerprint (mask-volatile result)))))
+
 (def max-cycle
   "Longest repeating sequence looked for, as Gemini CLI does: one call, a
    ping-pong pair, up to a five-call round."
