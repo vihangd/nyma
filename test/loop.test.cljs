@@ -287,3 +287,19 @@
   (fn []
     (it "fires exactly once per run and carries text + usage"
         t-agent-end-once)))
+
+(describe "invalid-tool-completions"
+  (fn []
+    (it "reports a call the SDK rejected, with its error, and skips valid ones"
+        (fn []
+          (let [step #js {:toolCalls #js [#js {:toolName "think" :toolCallId "a" :input "{}" :invalid true}
+                                          #js {:toolName "bash" :toolCallId "b" :input #js {:command "ls"}}]
+                          :content #js [#js {:type "tool-error" :toolCallId "a" :error "Invalid input for tool think"}]}
+                out  (vec (l/invalid-tool-completions step))]
+            (-> (expect (count out)) (.toBe 1))
+            (-> (expect (.-toolName (first out))) (.toBe "think"))
+            (-> (expect (.-result (first out))) (.toBe "Invalid input for tool think"))
+            (-> (expect (.-isError (first out))) (.toBe true)))))
+    (it "a step without tool calls yields nothing"
+        (fn []
+          (-> (expect (count (vec (l/invalid-tool-completions #js {})))) (.toBe 0))))))

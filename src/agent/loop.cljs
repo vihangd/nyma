@@ -66,6 +66,24 @@
      :step-capped? (boolean (and (pos? (or max-steps 0))
                                  (>= (or steps 0) max-steps)))}))
 
+(defn invalid-tool-completions
+  "Pure: `tool_complete` payloads for the step's tool calls that never ran.
+   The SDK answers a call it could not parse or validate with a tool-error and
+   starts the next step itself, so no middleware, and so no repeat detector,
+   ever saw it. Measured: Qwen3.8 made 199 such calls in a row (`think` with
+   `{}`), a run of 5 hours that nothing stopped."
+  [step]
+  (let [errors (into {} (keep (fn [p] (when (= "tool-error" (.-type p))
+                                        [(.-toolCallId p) (.-error p)])))
+                     (or (.-content step) []))]
+    (for [tc (or (.-toolCalls step) []) :when (.-invalid tc)]
+      #js {:toolName   (.-toolName tc)
+           :toolCallId (.-toolCallId tc)
+           :args       (.-input tc)
+           :result     (str (or (get errors (.-toolCallId tc)) (.-error tc) "invalid tool call"))
+           :isError    true
+           :invalid    true})))
+
 (defn output-cap
   "`max_tokens` for a request: the user's setting, the model's own limit, or
    8000 when neither is known, kept inside the context window. Some servers
@@ -253,6 +271,17 @@
                         (some-> (.-error e) .-message)
                         (try (js/JSON.stringify e) (catch :default _ nil)))]
               (when (and m (seq (str/trim (str m)))) (str/trim (str m)))))))
+
+(defn- stream-text
+  "streamText, refusing a model that never resolved. The AI SDK sends a string
+   model to Vercel's AI Gateway, so an unknown provider surfaced as \"AI Gateway
+   authentication failed\" — an error about a service nyma never uses."
+  [st-config]
+  (let [m (aget st-config "model")]
+    (when (string? m)
+      (throw (js/Error. (str "Model '" m "' did not resolve to a registered provider. "
+                             "Use /model provider/model-id."))))
+    (streamText st-config)))
 
 (defn- with-provider-detail!
   "Append the provider's explanation to `e`'s message, in place. Mutating
@@ -743,6 +772,8 @@
                                                          (or (seq (.-text step)) (seq (.-toolCalls step))))
                                                   (catch :default e
                                                     (dbg/error "loop" (str "step cost: " (.-message e)))))
+                                                (doseq [c (invalid-tool-completions step)]
+                                                  (emit "tool_complete" c))
                                                 (emit "turn_end" step)
                                                 (swap! steered into (inject-steer-messages! agent)))}
 
@@ -804,7 +835,7 @@
                                   (.-signal attempt-ctrl)))
                         result
                         (try
-                          (js-await (streamText st-config))
+                          (js-await (stream-text st-config))
                           (catch :default e
                             (let [err-result (js-await
                                               (emit-collect "provider_error"
@@ -821,7 +852,7 @@
                                 ;; not a condition to ride out.
                                 (loop [n 0 last-err e]
                                   (let [r (try
-                                            {:ok (js-await (streamText st-config))}
+                                            {:ok (js-await (stream-text st-config))}
                                             (catch :default e2 {:err e2}))]
                                     (cond
                                       (:ok r) (:ok r)
@@ -1013,22 +1044,22 @@
                           ;; as it would have on the first request.
                           (do (add-message! agent {:role "assistant" :content block})
                               (emit "agent_end" {:text block :usage nil}))
-                        (if (< attempt 2)
-                          (recur (inc attempt))
+                          (if (< attempt 2)
+                            (recur (inc attempt))
                         ;; Max retries exceeded. Say so: this used to emit and
                         ;; store nothing, so the user saw a turn that produced
                         ;; nothing and had no idea a filter had ended it.
-                          (let [reason (or @abort-reason "stream filter")
-                                msg    (str "Stopped by a stream filter after " attempt " retries: " reason)]
-                            (dbg/warn (str "[loop] " msg))
+                            (let [reason (or @abort-reason "stream filter")
+                                  msg    (str "Stopped by a stream filter after " attempt " retries: " reason)]
+                              (dbg/warn (str "[loop] " msg))
                             ;; Local only: the transcript keeps it, the model
                             ;; never sees nyma's note as its own prior turn.
-                            (add-message! agent {:role "assistant" :content msg :local-only true
-                                                 :metadata {:finish-reason "stream-filter-aborted"}})
-                            (notify! msg)
-                            (emit "agent_end" {:text         @accumulated
-                                               :usage        nil
-                                               :finishReason "stream-filter-aborted"})))))
+                              (add-message! agent {:role "assistant" :content msg :local-only true
+                                                   :metadata {:finish-reason "stream-filter-aborted"}})
+                              (notify! msg)
+                              (emit "agent_end" {:text         @accumulated
+                                                 :usage        nil
+                                                 :finishReason "stream-filter-aborted"})))))
 
                     ;; Normal completion — capture final state, track usage
                       (let [final-text     (try
@@ -1230,8 +1261,7 @@
                     ;; a specific instruction instead of silence.
                     {:keys [cut-off? count-stall? step-capped? empty?]}
                     (turn-outcome @turn-finish @tools-this-turn
-                                  @steps-this-run (:max-steps config) @turn-text)
-]
+                                  @steps-this-run (:max-steps config) @turn-text)]
                 ;; A cut-off turn that ran no tools is NOT a stall: the model was
                 ;; still talking when the cap hit. Counting it drove the two-turn
                 ;; warning and escalate's stall detection to the wrong remedy —
