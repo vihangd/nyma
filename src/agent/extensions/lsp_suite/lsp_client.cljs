@@ -11,7 +11,7 @@
 (defonce ^:private jsonrpc (atom nil))
 
 (defn ^:async load-jsonrpc! []
-  (or @jsonrpc (reset! jsonrpc (js-await (js/import "vscode-jsonrpc/node.js")))))
+  (or @jsonrpc (reset! jsonrpc (js-await (js/import "vscode-jsonrpc/node")))))
 
 ;; ── State ─────────────────────────────────────────────────────────
 
