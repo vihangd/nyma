@@ -190,8 +190,8 @@ bun run gen:prices        # refresh src/agent/pricing_data.cljs from models.dev 
 
 # Run tests (compiles first; a bare `bun test dist` runs stale output — test/dist_freshness catches it)
 bun run test
-bun run test:fast         # --parallel: ~20 s vs ~55 s, but Bun 1.4.2 sometimes segfaults a
-                          # worker and aborts the run (loudly) — rerun, or use `test`
+bun run test:fast         # --parallel: ~20 s vs ~55 s; Bun 1.4.2 sometimes segfaulted a
+                          # worker (not seen on 1.4.5) — if it aborts, rerun or use `test`
 
 # One-time: pre-commit hook (incremental compile + the lint tests, ~5 s)
 bun run hooks:install

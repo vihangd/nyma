@@ -66,7 +66,7 @@ user input → loop.cljs → middleware pipeline → tool.execute
 
 ## Prerequisites
 
-- [Bun](https://bun.sh) 1.4.2 or later (the markdown renderer is `Bun.markdown`; CI pins 1.4.2)
+- [Bun](https://bun.sh) 1.4.2 or later (the markdown renderer is `Bun.markdown`; CI pins 1.4.5)
 - [Node.js](https://nodejs.org) (v18+ for squint CLI)
 - An API key for at least one LLM provider:
   - `ANTHROPIC_API_KEY` for Claude (default); a key not scoped to a workspace also needs
