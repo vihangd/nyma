@@ -1064,23 +1064,31 @@
                     ;; Normal completion — capture final state, track usage
                       (let [final-text     (try
                                              (js-await (.-text result))
+                                             ;; Since ai@7.0.130 an abort REJECTS the result
+                                             ;; promises instead of resolving them with what
+                                             ;; finished. A stopped run (budget cap, Esc) is
+                                             ;; not a failure: keep the text that streamed.
                                              (catch :default e
-                                               ;; "No output generated. Check the stream for
-                                               ;; errors." is what the SDK throws when no step
-                                               ;; completed. The stream said why; say it here,
-                                               ;; because this is the last point that still has
-                                               ;; both halves in hand.
-                                               (when-let [se @stream-error]
-                                                 ;; The generic half names nothing the stream's
-                                                 ;; half does not; keep only a message that says more.
-                                                 (try (aset e "message"
-                                                            (let [m (str (or (.-message e) ""))]
-                                                              (if (str/starts-with? m "No output generated")
-                                                                (str se)
-                                                                (str m " — " se))))
-                                                      (aset e "cause" se)
-                                                      (catch :default _ nil)))
-                                               (throw e)))
+                                               (if (and (nil? @stream-error)
+                                                        (some-> (:abort-controller agent) deref .-signal .-aborted))
+                                                 @accumulated
+                                                 (do
+                                                   ;; "No output generated. Check the stream for
+                                                   ;; errors." is what the SDK throws when no step
+                                                   ;; completed. The stream said why; say it here,
+                                                   ;; because this is the last point that still has
+                                                   ;; both halves in hand.
+                                                   (when-let [se @stream-error]
+                                                     ;; The generic half names nothing the stream's
+                                                     ;; half does not; keep only a message that says more.
+                                                     (try (aset e "message"
+                                                                (let [m (str (or (.-message e) ""))]
+                                                                  (if (str/starts-with? m "No output generated")
+                                                                    (str se)
+                                                                    (str m " — " se))))
+                                                          (aset e "cause" se)
+                                                          (catch :default _ nil)))
+                                                   (throw e)))))
                             ;; `.text` joins the final step's text parts, the
                             ;; compaction summary's too.
                             final-text     (let [c @compaction-text]
