@@ -41,12 +41,9 @@
             (when (seq @parts) (.join (clj->js @parts) "")))))))
 
 (defn- strip-reasoning-fields! [delta]
-  ;; Avoid multiple js-delete calls in one fn — squint emits
-  ;; `return return delete ...` for the final statement, which is a
-  ;; syntax error. Use a single js* form with a sequence of deletes
-  ;; followed by an explicit nil so squint's tail-return wraps the nil.
-  (js* "delete ~{}.reasoning_content; delete ~{}.reasoning; delete ~{}.reasoning_details;"
-       delta delta delta)
+  (js-delete delta "reasoning_content")
+  (js-delete delta "reasoning")
+  (js-delete delta "reasoning_details")
   nil)
 
 (defn- transform-sse-line
