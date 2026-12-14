@@ -43,7 +43,7 @@
     "@anthropic-ai/sandbox-runtime": "0.0.83",
     "@earendil-works/pi-tui": "1.10.0",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "ai": "7.1.5",
+    "ai": "7.0.168",
     "headroom-ai": "0.46.0",
     "linkedom": "^0.18.15",
     "marked": "^18.4.1",
