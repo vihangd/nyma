@@ -336,8 +336,9 @@ Fires before context compaction. Matcher is `manual` or `auto`.
 `decision: "block"` aborts the compaction.
 
 **stdin payload:** common fields plus `trigger` (`manual` for
-`/compact`, `auto` for the threshold) and `custom_instructions`, which
-is always `null` today: `/compact` takes no text.
+`/compact`, `auto` for the threshold) and `custom_instructions`: the
+focus text from `/compact <focus>`, `null` when none was given and always
+`null` for `auto`.
 
 ### `PostCompact`
 

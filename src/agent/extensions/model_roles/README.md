@@ -36,7 +36,7 @@ out: `/role reset` is the escalation.
 | `/model-roles__role` | `[/role <name>]` — switch the active role. With no arg, shows the current role and the list. `/role reset` reverts to `default` |
 | `/model-roles__roles` | List every available role |
 | `/model-roles__planmode` | Enter plan mode: bind the `plan` role (read-only tools, write/edit/bash denied), capture the plan, and hand off to execution on exit |
-| `/model-roles__mode` | `[/mode <name>]` — switch nyma's permission mode (`default`, `accept-edits`, `plan`, `full-auto`) or `cycle`. `/mode plan` enters native plan mode. With no arg, lists each mode's write/exec/network policy |
+| `/model-roles__mode` | `[/mode <name>]` — switch nyma's permission mode (`default`, `accept-edits`, `plan`, `full-auto`) or `cycle`. `/mode plan` enters native plan mode. With no arg, opens a picker showing each mode's write/exec/network policy (a plain list where no prompt is possible) |
 
 There is no `/plan`. Native plan mode is `/planmode` (or `/mode plan`); the ACP
 agent's own plan mode is `/agent mode plan`. Both extensions used to register

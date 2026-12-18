@@ -382,6 +382,14 @@ Launches the full terminal UI with message display, text input, and keyboard sho
 tool call's output (rebind it in `~/.nyma/keybindings.json` as
 `{"ctrl+t": "app.tools.expand"}`).
 
+`/model <provider>/<id>` switches the model. A bare `/model <id>` goes to the
+active provider if it declares that id, else to the one provider that does,
+else to the active provider when it declares no model list at all (local
+servers, gateways); the receipt names the provider it landed on. An id nothing
+can place is refused with `Model not changed: …` and the model stays as it was.
+`/mode` opens a picker of the permission modes with each one's policy;
+`/mode <name>` switches directly.
+
 In the editor, `@path` mentions a file or directory: on submit each one is appended to your message as a `<file path="…">` block (a directory becomes a one-level `<dir>` listing; files over 200 KB and binary files are marked skipped). An image — `@shot.png`, `.jpg`, `.gif`, `.webp`, up to 5 MB — is **attached** for the model to see, not inlined; **Ctrl+V** pastes an image from the clipboard the same way (saved under `~/.nyma/pasted/` and inserted as an `@` mention). Images need a vision-capable model; in the session file they are stored beside it (`<session>.jsonl.images/`), not inside it. A path with spaces is quoted, `@"my notes.txt"`, and an `@` inside a ``` fenced block is left literal. Typing `@` opens fuzzy path completion (Tab accepts) — gitignore-aware via `fd` when it is on your PATH, otherwise from `git ls-files` or a directory walk. Emails and `@scope/pkg` names that resolve to nothing are left alone.
 
 ### Print Mode
@@ -756,6 +764,7 @@ before relying on a value here.
   "tool-display-max-lines": 40,
   "scrollback-mode": true,
   "ui": {
+    "timestamps": "24h",
     "overlay": {
       "anchor": "bottom-center",
       "width": "100%",
@@ -888,6 +897,11 @@ keyboard — see Interactive Mode) or `"expanded"` (every finished call shows it
 `… N more lines`. An `edit` call expands to a `-`/`+` line diff of
 `old_string` against `new_string`, a `write` to the content it wrote, and a
 failed call previews the first lines of its error even when collapsed.
+A call you or a hook refused is drawn as a warning with the reason, not as a
+failure, and never shows the diff of an edit that did not happen.
+
+`ui.timestamps` controls the `in 12s • 14:05` line under each turn's final
+reply: `"24h"` (default), `"12h"`, or `"off"`.
 
 Keys are accepted in either kebab-case or camelCase — `load-json` normalizes
 camelCase to kebab before merging, so `maxHeight` and `max-height` are the same
