@@ -95,8 +95,13 @@
             (if (and prov (not ((:get (:provider-registry agent)) prov)))
               (do (d/warn "sessions" (str "saved model " m " has no provider here; keeping " (:model (cur))))
                   (swap! out conj (str "model " m " unavailable")))
-              (do (.setModel api m)
-                  (swap! out conj m))))))
+              ;; A bare id from an old session may not place; the restores
+              ;; below must still run.
+              (try (.setModel api m)
+                   (swap! out conj m)
+                   (catch :default e
+                     (d/warn "sessions" (str "saved model " m ": " (.-message e) "; keeping " (:model (cur))))
+                     (swap! out conj (str "model " m " unavailable"))))))))
       (let [t (:thinking saved)]
         (when (and (thinking/valid-level? t) (not (skip? :thinking)) (not= t (:thinking (cur))))
           (reset! (:thinking-level agent) t)
@@ -123,20 +128,20 @@
    `(:last-model opts)` (the usage table), and nothing else."
   [agent opts]
   (when-let [session (some-> (:session agent) deref)]
-   (try
-    (let [saved (or (last-saved session)
-                    (when-let [f (and (:last-model opts) ((:get-file-path session)))]
-                      (when-let [m (try ((:last-model opts) f) (catch :default _ nil))]
-                        {:model m})))
-          parts (restore! agent saved opts)]
-      (when (seq parts)
-        (let [msg (str "Restored: " (str/join " · " parts))
-              ui  (some-> (.-extension-api agent) .-ui)]
-          (if (and ui (fn? (.-notify ui)))
-            (.notify ui msg "info")
-            (d/info "sessions" msg))))
-      parts)
+    (try
+      (let [saved (or (last-saved session)
+                      (when-let [f (and (:last-model opts) ((:get-file-path session)))]
+                        (when-let [m (try ((:last-model opts) f) (catch :default _ nil))]
+                          {:model m})))
+            parts (restore! agent saved opts)]
+        (when (seq parts)
+          (let [msg (str "Restored: " (str/join " · " parts))
+                ui  (some-> (.-extension-api agent) .-ui)]
+            (if (and ui (fn? (.-notify ui)))
+              (.notify ui msg "info")
+              (d/info "sessions" msg))))
+        parts)
     ;; A restore that fails leaves the session as configured; never block it.
-    (catch :default e
-      (d/warn "sessions" (str "restore failed: " (.-message e)))
-      nil))))
+      (catch :default e
+        (d/warn "sessions" (str "restore failed: " (.-message e)))
+        nil))))

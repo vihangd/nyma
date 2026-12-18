@@ -476,3 +476,36 @@
                 test-roles-splits-models-from-modes)
             (it "/mode with no argument prints each mode's policy"
                 test-mode-bare-prints-each-policy)))
+
+;; ── a role whose provider is gone ──
+;;
+;; setModel throws for a provider that is not registered. /role used to set
+;; :active-role first and throw after, so the state named a role the model was
+;; not on, and model_resolve then threw (to stderr, mid-render) every turn.
+
+(defn ^:async test-role-with-missing-provider-is-refused []
+  (js-await
+   (with-model-roles
+     (fn [{:keys [agent run notes]}]
+       ((:unregister (:provider-registry agent)) "anthropic")
+       (run "role" ["fast"])
+       (-> (expect (str (:active-role @(:state agent)))) (.not.toBe "fast"))
+       (-> (expect (some #(.includes % "role not changed") @notes)) (.toBeTruthy))
+       ;; Even if the state does name it, the per-turn re-apply must not throw.
+       (swap! (:state agent) assoc :active-role "fast")
+       (-> (expect (fn [] ((:emit (:events agent)) "model_resolve" #js {}))) (.not.toThrow))))))
+
+(defn ^:async test-role-reset-to-missing-default-is-refused []
+  (js-await
+   (with-model-roles
+     (fn [{:keys [agent run notes]}]
+       (swap! (:state agent) assoc :active-role "deep" :base-model-spec "gone/some-model")
+       (run "role" ["reset"])
+       (-> (expect (str (:active-role @(:state agent)))) (.toBe "deep"))
+       (-> (expect (some #(.includes % "role not changed") @notes)) (.toBeTruthy))
+       (-> (expect (some #(.startsWith % "Role: default") @notes)) (.toBeFalsy))))))
+
+(describe "model-roles:missing provider"
+          (fn []
+            (it "/role refuses a role whose model cannot be set" test-role-with-missing-provider-is-refused)
+            (it "/role reset to a default that cannot be set keeps the role" test-role-reset-to-missing-default-is-refused)))

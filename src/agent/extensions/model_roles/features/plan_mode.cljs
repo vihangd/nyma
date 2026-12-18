@@ -83,7 +83,14 @@ the user will approve the plan before execution begins.")
    config.model on the planner model."
   [api role]
   (when-let [spec (effective-model-spec api role)]
-    (when (.-setModel api) (.setModel api spec))))
+    (when (.-setModel api)
+      ;; Never let a provider that went away (/reload, disabled extension)
+      ;; stop plan exit half-way: the execute message must still go out.
+      (try (.setModel api spec)
+           (catch :default e
+             (when-let [ui (.-ui api)]
+               (when (.-notify ui)
+                 (.notify ui (str "Model " spec " unavailable: " (.-message e)) "warning"))))))))
 
 (defn planner-spec
   "'opusplan': the model used for PLANNING turns. Reads :plan-mode

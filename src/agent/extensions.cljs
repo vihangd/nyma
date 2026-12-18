@@ -287,17 +287,17 @@
          ;; Async: a missing binary throws out of Bun.spawn, and pi's callers
          ;; write `pi.exec(…).catch(…)`.
          :exec              ^:async (fn [cmd args]
-                              (let [cmd-args (into [cmd] (or args []))
-                                    proc     (js/Bun.spawn (clj->js cmd-args)
-                                                           #js {:cwd    (js/process.cwd)
-                                                                :stdout "pipe"
-                                                                :stderr "pipe"})]
-                                (js-await (.-exited proc))
-                                (let [results (js-await (js/Promise.all
-                                                         #js [(.text (.-stdout proc))
-                                                              (.text (.-stderr proc))]))]
-                                  #js {:stdout (aget results 0)
-                                       :stderr (aget results 1)})))
+                                      (let [cmd-args (into [cmd] (or args []))
+                                            proc     (js/Bun.spawn (clj->js cmd-args)
+                                                                   #js {:cwd    (js/process.cwd)
+                                                                        :stdout "pipe"
+                                                                        :stderr "pipe"})]
+                                        (js-await (.-exited proc))
+                                        (let [results (js-await (js/Promise.all
+                                                                 #js [(.text (.-stdout proc))
+                                                                      (.text (.-stderr proc))]))]
+                                          #js {:stdout (aget results 0)
+                                               :stderr (aget results 1)})))
 
        ;; ── Long-lived process spawning ────────────────────
          :spawn             (fn [cmd args opts]
@@ -499,11 +499,29 @@
                               ;; the old split-on-every-slash kept only the org
                               ;; segment as the model id.
                               (let [registry (:provider-registry agent)
-                                    [provider model-id] (registry-utils/split-model-spec model-spec)]
-                              ;; Try to resolve from registry, fall back to direct use
-                                (let [model (if (and provider ((:get registry) provider))
-                                              ((:resolve registry) provider model-id)
-                                              model-spec)]
+                                    [provider model-id] (registry-utils/split-model-spec model-spec)
+                                    _ (when (empty? (.trim (str model-id)))
+                                        (throw (js/Error. (str "No model id in '" model-spec "' (use provider/model)"))))
+                                    ;; A bare id: the provider I'm using if it serves
+                                    ;; it, else the one provider that declares it.
+                                    provider (or provider
+                                                 (registry-utils/provider-for-bare-id
+                                                  ((:list registry))
+                                                  (aget (:config agent) "active-provider-name")
+                                                  model-id))]
+                                ;; An unresolved spec used to be stored as the raw
+                                ;; string, and the AI SDK routes a string model to
+                                ;; Vercel's AI Gateway — the user got "AI Gateway
+                                ;; authentication failed" instead of "unknown
+                                ;; provider". Throwing is setModel's failure signal;
+                                ;; config.model stays as it was.
+                                (when-not (and provider ((:get registry) provider))
+                                  (throw (js/Error.
+                                          (str "Unknown provider for model '" model-spec "'"
+                                               (if provider (str ": '" provider "'") " (use provider/model)")
+                                               ". Known: "
+                                               (.join (clj->js (sort (keys ((:list registry))))) ", ")))))
+                                (let [model ((:resolve registry) provider model-id)]
                                   ((:dispatch! (:store agent)) :model-changed {:model model})
                                 ;; Update config for the loop to pick up
                                   (set! (.-model (:config agent)) model)
@@ -592,7 +610,7 @@
                               ;; asked. Refused, loudly.
                               (if (contains? gate-only-events (str event))
                                 (dbg/warn "extensions" (str "emitGlobal refused: `" event
-                                                          "` is a permission-gate event only the core may emit"))
+                                                            "` is a permission-gate event only the core may emit"))
                                 ((:emit (:events agent)) event data)))
          ;; Only a mode with a submit path answers `turn_request`; anywhere else
          ;; the emit reaches nobody and the text is lost.

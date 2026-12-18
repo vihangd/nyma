@@ -298,13 +298,20 @@
               ;; (-m / settings :model), not the role's hardcoded model.
               (or (= name "reset") (= name "default"))
               (let [spec (plan-mode/default-model-spec api)]
-                (.dispatch api "role-changed" {:role :default})
-                (swap! (.-__state-atom api) assoc :active-role :default :escalated-to nil)
                 ;; /role reset reverts to the configured model. A phase that
                 ;; merely maps to "default" (spec_driven via role_change)
                 ;; must not undo a mid-session /model choice.
-                (when (and spec (not keep-model?)) (.setModel api spec))
-                (notify (str "Role: default" (when-not keep-model? (str " → " (or spec "default model")))) "info")
+                (if (and spec (not keep-model?)
+                         (not (escalate/try-set-model! api spec)))
+                  ;; Still on the escalated/role model: say so, keep the
+                  ;; state, rather than a :default that model_resolve skips.
+                  (notify (str "Default model " spec
+                               " is unavailable — role not changed")
+                          "error")
+                  (do
+                    (.dispatch api "role-changed" {:role :default})
+                    (swap! (.-__state-atom api) assoc :active-role :default :escalated-to nil)
+                    (notify (str "Role: default" (when-not keep-model? (str " → " (or spec "default model")))) "info")))
                 true)
 
               (get roles name)
@@ -318,17 +325,27 @@
                                (try (set (js/Array.from (.getAllTools api))) (catch :default _ nil)))
                     missing  (when known
                                (remove #(contains? known (str %)) (:allowed-tools role-cfg)))]
-                (swap! (.-__state-atom api) assoc :active-role name :escalated-to nil)
-                (when (seq missing)
-                  (notify (str "Role " name " allows tools that are not registered: "
-                               (str/join ", " missing)
-                               " — is the extension that provides them enabled?")
-                          "warning"))
-                (when (and provider model-id)
-                  (.setModel api (str provider "/" model-id)))
-                (notify (str "Role: " name
-                             (when (and provider model-id) (str " → " provider "/" model-id)))
-                        "info")
+                (if (and provider model-id
+                         (not (escalate/try-set-model! api (str provider "/" model-id)))
+                         ;; role_change from another extension (a spec phase)
+                         ;; binds the name regardless, as it does for a role
+                         ;; with no config; try-set-model! already logged why.
+                         (not keep-model?))
+                  ;; /role: the model did not take, so leave the role where
+                  ;; it was rather than a state naming a role the model isn't on.
+                  (notify (str "Role " name ": model " provider "/" model-id
+                               " is unavailable — role not changed")
+                          "error")
+                  (do
+                    (swap! (.-__state-atom api) assoc :active-role name :escalated-to nil)
+                    (when (seq missing)
+                      (notify (str "Role " name " allows tools that are not registered: "
+                                   (str/join ", " missing)
+                                   " — is the extension that provides them enabled?")
+                              "warning"))
+                    (notify (str "Role: " name
+                                 (when (and provider model-id) (str " → " provider "/" model-id)))
+                            "info")))
                 true)
 
               :else false)))
@@ -362,7 +379,8 @@
                 (when (and provider model-id)
                   ;; Re-apply setModel each turn so the correct provider model is
                   ;; always in config even if something else reset it.
-                  (.setModel api (str provider "/" model-id)))))
+                  ;; Guarded and quiet: this runs mid-render every turn.
+                  (escalate/try-set-model! api (str provider "/" model-id)))))
             ;; Return nil — loop falls back to config.model which setModel just set.
             nil))
 

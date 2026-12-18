@@ -86,8 +86,13 @@
           (fn []
             (it "off means disabled, not absent — Moonshot thinks by default"
                 (fn []
-                  (-> (expect (get-in (rr/reasoning-body "kimi" "off" "kimi-k3") [:thinking :type])) (.toBe "disabled"))
-                  (-> (expect (get-in (rr/reasoning-body "kimi" "high" "kimi-k3") [:thinking :type])) (.toBe "enabled"))))
+                  (-> (expect (get-in (rr/reasoning-body "kimi" "off" "kimi-k2.6") [:thinking :type])) (.toBe "disabled"))
+                  (-> (expect (get-in (rr/reasoning-body "kimi" "high" "kimi-k2.6") [:thinking :type])) (.toBe "enabled"))))
+            (it "K3 takes reasoning_effort, never thinking"
+                (fn []
+                  (-> (expect (rr/reasoning-body "kimi" "off" "kimi-k3")) (.toEqual {:reasoning_effort "low"}))
+                  (-> (expect (rr/reasoning-body "kimi" "medium" "kimi-k3.1-pro")) (.toEqual {:reasoning_effort "high"}))
+                  (-> (expect (rr/reasoning-body "kimi" "xhigh" "kimi-k3")) (.toEqual {:reasoning_effort "max"}))))
             (it "sends nothing on off to a model that refuses disabled"
                 (fn []
                   (-> (expect (rr/reasoning-body "kimi" "off" "kimi-k2.7-code")) (.toBeFalsy))))))

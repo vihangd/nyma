@@ -410,12 +410,64 @@
                     (-> (expect (.-modelId (.-model (:config agent))))
                         (.toBe "poolside/Laguna-S-2.1-NVFP4")))))
 
-            (it "writes empty string when bare-model id is passed"
+            (it "a bare id resolves on the active provider"
                 (fn []
                   (let [{:keys [agent api]} (make-api)]
-                    (.setModel api "claude-sonnet-4-5")
+                    (register-fake-provider! agent "minimax")
+                    (.setModel api "minimax/MiniMax-M2.5")
+                    (.setModel api "MiniMax-M2.7")
                     (-> (expect (aget (:config agent) "active-provider-name"))
-                        (.toBe "")))))
+                        (.toBe "minimax"))
+                    (-> (expect (.-modelId (.-model (:config agent))))
+                        (.toBe "MiniMax-M2.7")))))
+
+            ;; A string left in config.model goes to Vercel's AI Gateway via the
+            ;; AI SDK: "AI Gateway authentication failed" for a typo'd provider.
+            (it "an unresolvable spec throws and leaves config.model alone"
+                (fn []
+                  (let [{:keys [agent api]} (make-api)
+                        before (.-model (:config agent))]
+                    (-> (expect (fn [] (.setModel api "nope/some-model")))
+                        (.toThrow "Unknown provider"))
+                    (-> (expect (fn [] (.setModel api "claude-sonnet-4-5")))
+                        (.toThrow "use provider/model"))
+                    (-> (expect (.-model (:config agent))) (.toBe before)))))
+
+            (it "a blank id throws"
+                (fn []
+                  (let [{:keys [agent api]} (make-api)]
+                    (register-fake-provider! agent "minimax")
+                    (.setModel api "minimax/MiniMax-M2.5")
+                    (doseq [s ["" "minimax/" "  "]]
+                      (-> (expect (fn [] (.setModel api s))) (.toThrow "No model id")))
+                    (-> (expect (.-modelId (.-model (:config agent)))) (.toBe "MiniMax-M2.5")))))
+
+            ;; Old sessions saved bare ids; /model gpt-4o on anthropic used to
+            ;; become anthropic/gpt-4o and 404 on the next turn.
+            (it "a bare id the active provider does not declare goes to the one that does"
+                (fn []
+                  (let [{:keys [agent api]} (make-api)
+                        reg (:provider-registry agent)]
+                    ((:register reg) "a" {:create-model (fn [id] #js {:modelId id}) :models [{:id "a-1"}]})
+                    ((:register reg) "b" {:create-model (fn [id] #js {:modelId id}) :models [{:id "b-1"}]})
+                    (.setModel api "a/a-1")
+                    (.setModel api "b-1")
+                    (-> (expect (aget (:config agent) "active-provider-name")) (.toBe "b"))
+                    (-> (expect (fn [] (.setModel api "nobody-has-this"))) (.toThrow "use provider/model")))))
+
+            ;; Ollama active + /model gpt-4o used to land on ollama/gpt-4o: a 404.
+            (it "a declared match wins over a list-less active provider"
+                (fn []
+                  (let [{:keys [agent api]} (make-api)
+                        reg (:provider-registry agent)]
+                    ((:register reg) "local" {:create-model (fn [id] #js {:modelId id})})
+                    ((:register reg) "openai" {:create-model (fn [id] #js {:modelId id}) :models [{:id "gpt-4o"}]})
+                    (.setModel api "local/llama3")
+                    (.setModel api "gpt-4o")
+                    (-> (expect (aget (:config agent) "active-provider-name")) (.toBe "openai"))
+                    (.setModel api "local/llama3")
+                    (.setModel api "qwen3")
+                    (-> (expect (aget (:config agent) "active-provider-name")) (.toBe "local")))))
 
             (it "overwrites previous provider on subsequent calls"
                 (fn []
@@ -441,25 +493,25 @@
                     (-> (expect (.-provider @captured)) (.toBe "minimax"))
                     (-> (expect (.-modelId @captured)) (.toBe "minimax/MiniMax-M2.5")))))
 
-            (it "model_select :provider is empty for bare-model id"
+            (it "no model_select for an unresolvable spec"
                 (fn []
-                  (let [{:keys [agent api]} (make-api)
+                  (let [{:keys [api]} (make-api)
                         captured (atom nil)]
                     (.on api "model_select"
                          (fn [data] (reset! captured data) nil))
-                    (.setModel api "claude-sonnet-4-5")
-                    (-> (expect (.-provider @captured)) (.toBe "")))))))
+                    (try (.setModel api "nope/x") (catch :default _ nil))
+                    (-> (expect @captured) (.toBe nil)))))))
 
 (describe "api.settings" (fn []
-  (it "returns the merged map or a section, never nil"
-      (fn []
-        (let [agent (create-agent {:model "t" :system-prompt "t"
-                                   :settings {:get (fn [] {:budget {:turn-tokens 5}})}})
-              api   (create-extension-api agent)]
-          (-> (expect (get-in (.settings api) [:budget :turn-tokens])) (.toBe 5))
-          (-> (expect (:turn-tokens (.settings api "budget"))) (.toBe 5))
-          (-> (expect (clj->js (.settings api "nope"))) (.toEqual #js {})))))
-  (it "is {} on an agent with no settings manager"
-      (fn []
-        (let [api (create-extension-api (create-agent {:model "t" :system-prompt "t"}))]
-          (-> (expect (clj->js (.settings api))) (.toEqual #js {})))))))
+                           (it "returns the merged map or a section, never nil"
+                               (fn []
+                                 (let [agent (create-agent {:model "t" :system-prompt "t"
+                                                            :settings {:get (fn [] {:budget {:turn-tokens 5}})}})
+                                       api   (create-extension-api agent)]
+                                   (-> (expect (get-in (.settings api) [:budget :turn-tokens])) (.toBe 5))
+                                   (-> (expect (:turn-tokens (.settings api "budget"))) (.toBe 5))
+                                   (-> (expect (clj->js (.settings api "nope"))) (.toEqual #js {})))))
+                           (it "is {} on an agent with no settings manager"
+                               (fn []
+                                 (let [api (create-extension-api (create-agent {:model "t" :system-prompt "t"}))]
+                                   (-> (expect (clj->js (.settings api))) (.toEqual #js {})))))))

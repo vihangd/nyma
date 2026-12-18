@@ -233,10 +233,15 @@
   (boolean (and ctx (.-ui ctx) (.-select (.-ui ctx)))))
 
 (defn- switch-model! [agent ctx model-spec]
-  (when-let [api (.-extension-api agent)]
-    (.setModel api model-spec))
-  (remember-model! model-spec)
-  (notify ctx (str "Model changed to: " model-spec)))
+  ;; setModel throws for a spec it cannot place; the picker calls this from a
+  ;; .then, where a throw is an unhandled rejection nobody sees.
+  (try
+    (when-let [api (.-extension-api agent)]
+      (.setModel api model-spec))
+    (remember-model! model-spec)
+    (notify ctx (str "Model changed to: " model-spec))
+    (catch :default e
+      (notify ctx (str "Model not changed: " (.-message e)) "error"))))
 
 (defn scaffold-extension
   "Generate a skeleton ClojureScript extension file."

@@ -246,9 +246,8 @@
    mid-render, and d/warn mirrors to stderr — a stderr write during a render
    desynchronises pi-tui's differential renderer.
 
-   Note what this CANNOT catch: an unknown provider does not throw. setModel
-   guards on the registry and silently assigns the raw spec string to
-   config.model. That is a separate defect.
+   setModel also throws for a spec it cannot place on a registered provider,
+   so an unregistered provider lands here too.
 
    Pure-ish and exposed for tests."
   [api spec]

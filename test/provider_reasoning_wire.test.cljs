@@ -117,11 +117,13 @@
                   (let [b (rewrite (kimi/make-request-rewriter "kimi-k2.6") nil)]
                     (-> (expect (.. b -thinking -type)) (.toBe "enabled")))))
 
-            (it "K3 counts as a thinking model"
+            (it "K3 gets reasoning_effort, and no thinking or preserve_thinking, which it does not support"
                 (fn []
-                  (reset! kimi/level-fn-atom (fn [] "off"))
+                  (reset! kimi/level-fn-atom (fn [] "high"))
                   (let [b (rewrite (kimi/make-request-rewriter "kimi-k3.1-pro") nil)]
-                    (-> (expect (.. b -thinking -type)) (.toBe "disabled")))))))
+                    (-> (expect (.-reasoning_effort b)) (.toBe "high"))
+                    (-> (expect (.-thinking b)) (.toBeUndefined))
+                    (-> (expect (.-preserve_thinking b)) (.toBeUndefined)))))))
 
 ;; ── Relay (yunwu and other New-API gateways) ──────────────────────
 (describe "wire/relay"

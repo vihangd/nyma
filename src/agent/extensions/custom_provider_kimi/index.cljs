@@ -42,6 +42,24 @@
 (defn- always-thinks? [id]
   (boolean (re-find #"kimi-k2\.7-code" (str id))))
 
+(defn- k3?
+  "K3 and K3.1 always think and refuse `thinking` (\"not supported\", Kimi
+   thinking-models guide): effort goes in `reasoning_effort` low|high|max.
+   Preserved thinking is always on, so no `preserve_thinking` either."
+  [id]
+  (boolean (re-find #"^kimi-k3" (str id))))
+
+(defn- k3-effort
+  "nyma level → K3 `reasoning_effort`. K3 cannot stop thinking, so off is low;
+   xhigh is the API default, max."
+  [level]
+  (let [l (rr/active-level level)]
+    (cond
+      (contains? #{"minimal" "low"} l) "low"
+      (not l)                          "low"
+      (= "xhigh" l)                    "max"
+      :else                            "high")))
+
 (defn- ->js-model [{:keys [id name ctx]}]
   #js {:id            id
        :name          name
@@ -67,6 +85,7 @@
 ;; Moonshot ignores: off still reasoned.)
 (defmethod rr/reasoning-body provider-name [_ level model-id]
   (cond
+    (k3? model-id)            {:reasoning_effort (k3-effort level)}
     (rr/active-level level)   {:thinking {:type "enabled"}}
     (always-thinks? model-id) nil
     :else                     {:thinking {:type "disabled"}}))
@@ -78,13 +97,14 @@
         lifted
         (try
           (let [body (js/JSON.parse lifted)
-                want (:thinking (rr/reasoning-body
-                                 provider-name
-                                 (when-let [f @level-fn-atom] (f))
-                                 model-id))]
-            (when (and want (nil? (.-thinking body)))
-              (aset body "thinking" (clj->js want)))
-            (when (nil? (.-preserve_thinking body))
+                want (rr/reasoning-body
+                      provider-name
+                      (when-let [f @level-fn-atom] (f))
+                      model-id)]
+            (doseq [[k v] want]
+              (when (nil? (aget body k))
+                (aset body k (clj->js v))))
+            (when (and (not (k3? model-id)) (nil? (.-preserve_thinking body)))
               (aset body "preserve_thinking" true))
             ;; Refused otherwise: "invalid temperature: only 1 is allowed for
             ;; this model". Its value depends on the thinking mode, so the

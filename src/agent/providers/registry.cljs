@@ -100,6 +100,26 @@
                                                :baseURL (:base-url config)})
                             model-id)))))))))
 
+(defn- serves? [entry id]
+  (some #(= id (str (:id %))) (or (:models entry) [])))
+
+(defn provider-for-bare-id
+  "The provider a bare model id (no `provider/`) belongs on, or nil.
+   The active provider when it declares `id`; else the one provider that
+   declares `id`; else the active provider if it declares no list at all
+   (local, gateway — taken at its word). A declared match wins over a
+   list-less active provider: Ollama active + `gpt-4o` goes to openai, not a
+   404 on Ollama. Anything else (two declarers, none and a listed active):
+   nil — say `provider/model`."
+  [providers active id]
+  (let [entry (when (seq active) (get providers active))
+        hits  (keep (fn [[n e]] (when (serves? e id) n)) providers)]
+    (cond
+      (and entry (serves? entry id))           active
+      (= 1 (count hits))                       (first hits)
+      (and entry (empty? (:models entry)))     active
+      :else                                    nil)))
+
 (defn create-provider-registry
   "Create a provider registry for managing LLM providers.
    Initial providers is a map of {name → {:create-model (fn [model-id] → model-obj), ...}}.
