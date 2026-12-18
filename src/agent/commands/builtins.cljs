@@ -239,7 +239,14 @@
     (when-let [api (.-extension-api agent)]
       (.setModel api model-spec))
     (remember-model! model-spec)
-    (notify ctx (str "Model changed to: " model-spec))
+    ;; A bare id may resolve to a provider other than the active one (the one
+    ;; that declares it) — a different account and bill, so name it.
+    (let [prov (str (or (aget (:config agent) "active-provider-name") ""))
+          spec (str model-spec)]
+      (notify ctx (str "Model changed to: "
+                       (if (and (seq prov) (not (.startsWith spec (str prov "/"))))
+                         (str prov "/" spec)
+                         spec))))
     (catch :default e
       (notify ctx (str "Model not changed: " (.-message e)) "error"))))
 
@@ -1129,7 +1136,11 @@
                                                                     (when (seq t)
                                                                       (str "Focus for this summary (from the user): " t)))
                                              :model-key      (model-info/config-model-key (:config agent))}))
-                            (.then (fn [result] (notify ctx (compaction-receipt result)))))))}
+                            (.then (fn [result]
+                                     (notify ctx (compaction-receipt
+                                                  result
+                                                  (when-let [s (some-> (:session agent) deref)]
+                                                    ((:get-file-path s))))))))))}
 
           "debug"
           {:description "Show debug information"

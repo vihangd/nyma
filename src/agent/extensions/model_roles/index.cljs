@@ -5,6 +5,7 @@
             [clojure.string :as str]
             [agent.debug :as d]
             [agent.events :as events]
+            [agent.utils.ui :as ui-util]
             [agent.extensions.model-roles.policy :as policy]
             [agent.extensions.model-roles.status-segment :as status-seg]
             [agent.extensions.model-roles.features.plan-mode :as plan-mode]
@@ -541,10 +542,17 @@
                  names   (cyclable-role-names roles)
                  current (str (or (:active-role (.getState api)) "default"))
                  idx     (.indexOf (clj->js names) current)
-                 next-r  (when (seq names)
-                           (nth names (mod (inc idx) (count names))))]
-             (when next-r
-               (activate-role! next-r ui-notify))))
+                 n       (count names)]
+             ;; A role whose model is unavailable leaves :active-role where it
+             ;; was, so "next from current" would retry it on every press and
+             ;; nothing past it could be reached. Step on until one takes;
+             ;; bounded by one lap.
+             (loop [i 1]
+               (when (<= i n)
+                 (let [r (nth names (mod (+ idx i) n))]
+                   (activate-role! r ui-notify)
+                   (when (not= (str r) (str (or (:active-role (.getState api)) "default")))
+                     (recur (inc i))))))))
          #js {:description "Cycle to the next role (and its model)"})))
 
     ;; Permission-mode cycle: default → accept-edits → plan → full-auto → …
@@ -587,7 +595,20 @@
                                  ;; name: four bare names left the difference
                                  ;; between them readable only in the source.
                                  (let [roles (get-roles api)
-                                       cur   (current-mode api)]
+                                       cur   (current-mode api)
+                                       ui    (.-ui ctx)]
+                                  (if (ui-util/ui-prompt-ready? ui)
+                                   ;; A menu: pick with arrows/filter + Enter.
+                                   (-> (.select ui (str "Permission mode (now: " cur ")")
+                                                (clj->js
+                                                 (map (fn [m]
+                                                        {:value m
+                                                         :label (str m (when (= m cur) " ✓"))
+                                                         :description (policy/policy-line (get roles m))})
+                                                      mode-cycle)))
+                                       (.then (fn [chosen]
+                                                (when-let [m (some-> chosen .-value)]
+                                                  (when (not= m cur) (switch-mode! api m ctx))))))
                                    (.notify (.-ui ctx)
                                             (str "Active mode: " cur "\n\nModes:\n"
                                                  (str/join "\n"
@@ -597,7 +618,7 @@
                                                                        (when (= m cur) " ◀")))
                                                                 mode-cycle))
                                                  "\n\nUsage: /mode <name> | /mode cycle")
-                                            "info"))
+                                            "info")))
                                  (= arg "cycle")
                                  (switch-mode! api (next-mode (current-mode api)) ctx)
                                  :else

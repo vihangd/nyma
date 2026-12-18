@@ -109,7 +109,10 @@
    ;;
    ;; Bottom by default so a permission prompt does not cover the transcript
    ;; the user is reading to answer it. See agent.ui.overlay-host.
-   :ui                     {:overlay {:anchor     "bottom-center"
+   ;; `timestamps`: the `in 12s • 14:05` line under each reply — "24h", "12h"
+   ;; or "off".
+   :ui                     {:timestamps "24h"
+                            :overlay {:anchor     "bottom-center"
                                       :width      "100%"
                                       :min-width  40
                                       :max-height "70%"}}

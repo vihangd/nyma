@@ -102,6 +102,7 @@
                      ;; renderer had no way to tell a failure from a success
                      ;; and drew "✓" on both.
                      (get data :isError)             (assoc :is-error true)
+                     (get data :cancelled)           (assoc :cancelled true)
                      (get data :customOneLineResult) (assoc :custom-one-line-result (get data :customOneLineResult))
                      (get data :customIcon)            (assoc :custom-icon (get data :customIcon)))]
     (if (some? idx)
@@ -121,6 +122,33 @@
             (= "assistant" (:role (last v))))
       v
       (conj v {:role "assistant" :content "" :id (new-id)}))))
+
+(defn turn-footer
+  "`in 12s • 14:05` for a turn that ran `ms` and ended at `now` (a js/Date).
+   `clock` is settings `ui.timestamps`: \"24h\" (default), \"12h\", or \"off\"
+   (nil — no footer)."
+  [ms now clock]
+  (when-not (= "off" clock)
+    (let [s (js/Math.round (/ (or ms 0) 1000))]
+      (str "in " (if (>= s 60) (str (js/Math.floor (/ s 60)) "m" (mod s 60) "s") (str s "s"))
+           " • " (.toLocaleTimeString now "en-GB" #js {:hour "2-digit" :minute "2-digit"
+                                                       :hour12 (= "12h" clock)})))))
+
+(defn stamp-turn-footer
+  "Put `footer` on this turn's last assistant row — its final reply. The
+   search stops at the user row that opened the turn, so a turn that added no
+   reply (a blocked request) cannot restamp the previous one. No such row or
+   no footer: unchanged."
+  [msgs footer]
+  (let [v   (vec msgs)
+        idx (loop [i (dec (count v))]
+              (cond (< i 0) nil
+                    (= "user" (:role (nth v i))) nil
+                    (= "assistant" (:role (nth v i))) i
+                    :else (recur (dec i))))]
+    (if (and footer (some? idx))
+      (assoc-in v [idx :footer] footer)
+      v)))
 
 (defn apply-tool-update
   "Handle a `tool_execution_update` event: find the matching in-flight

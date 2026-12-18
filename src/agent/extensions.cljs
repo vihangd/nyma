@@ -493,6 +493,24 @@
 
        ;; ── Model control ───────────────────────────────────
          :setModel          (fn [model-spec]
+                              (let [apply! (fn [model provider spec]
+                                             ((:dispatch! (:store agent)) :model-changed {:model model})
+                                             ;; Update config for the loop to pick up
+                                             (set! (.-model (:config agent)) model)
+                                             ;; The user-facing provider name, so the
+                                             ;; status line renders `<provider>/<model>`
+                                             ;; — the AI SDK's `model.provider` is a class
+                                             ;; name like "openai.chat".
+                                             (aset (:config agent) "active-provider-name" provider)
+                                             ((:emit (:events agent)) "model_select"
+                                                                      {:model    model
+                                                                       :modelId  spec
+                                                                       :provider provider}))]
+                               (if (and (some? model-spec) (not (string? model-spec)))
+                              ;; A model OBJECT (pi's `setModel(model)`, or what
+                              ;; `resolveModel` returned) is used as is; stringifying
+                              ;; it made the id "[object Object]".
+                                (apply! model-spec "" (str (or (.-modelId model-spec) "")))
                               ;; First-slash split (shared with the CLI --model
                               ;; parser): HuggingFace-style ids like
                               ;; poolside/Laguna-S-2.1-NVFP4 contain slashes —
@@ -521,24 +539,8 @@
                                                (if provider (str ": '" provider "'") " (use provider/model)")
                                                ". Known: "
                                                (.join (clj->js (sort (keys ((:list registry))))) ", ")))))
-                                (let [model ((:resolve registry) provider model-id)]
-                                  ((:dispatch! (:store agent)) :model-changed {:model model})
-                                ;; Update config for the loop to pick up
-                                  (set! (.-model (:config agent)) model)
-                                ;; Persist the user-friendly provider name on
-                                ;; the config so status-line consumers can
-                                ;; render `<provider>/<model>`. The AI SDK's
-                                ;; `model.provider` returns underlying-class
-                                ;; names like "openai.chat" (uninformative for
-                                ;; users using minimax / openrouter / etc.).
-                                ;; This way the registry-side label survives.
-                                  (aset (:config agent) "active-provider-name"
-                                        (or provider ""))
-                                ;; Emit model_select event
-                                  ((:emit (:events agent)) "model_select"
-                                                           {:model    model
-                                                            :modelId  (str model-spec)
-                                                            :provider (or provider "")}))))
+                                (apply! ((:resolve registry) provider model-id)
+                                        (or provider "") (str model-spec))))))
 
        ;; ── Side-effect-free model resolution ───────────────
        ;; Used by extensions (e.g. advisor) that need to invoke a model

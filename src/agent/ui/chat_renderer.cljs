@@ -308,9 +308,11 @@
                       [(str mc DIM "…" RESET)])
               body  (into [(str sc (icon theme :assistant) " " RESET (first lines))]
                           (map #(str "  " %) (rest lines)))]
-          (if (seq reasoning-lines)
-            (into reasoning-lines body)
-            body)))
+          (cond-> (if (seq reasoning-lines)
+                    (into reasoning-lines body)
+                    body)
+            ;; `in 12s • 14:05`, stamped by app_reducers/stamp-turn-footer.
+            (seq (:footer msg)) (conj (str "  " mc DIM (:footer msg) RESET)))))
 
       ("tool-start" "tool-end")
       (let [tname    (:tool-name msg)
@@ -328,8 +330,13 @@
             ;; tool_execution_end and app_reducers copies it here; before that
             ;; every failure rendered as a green-path "✓", which is the one
             ;; thing a transcript must never say about a call that threw.
-            is-error (and is-end (boolean (:is-error msg)))
+            ;; A call the user (or a hook) REFUSED is not a failure: nothing
+            ;; broke, so it gets the warning colour and its reason, not the
+            ;; red ✗ of a call that threw.
+            denied   (and is-end (boolean (:cancelled msg)))
+            is-error (and is-end (not denied) (boolean (:is-error msg)))
             icon     (cond
+                       denied             (icon theme :warn)
                        is-error           (icon theme :error)
                        (:custom-icon msg) (:custom-icon msg)
                        is-end             (icon theme :tool-done)
@@ -341,14 +348,14 @@
             ;; replaces the message wholesale, so it cannot go stale.
             status   (when-not is-end (:custom-status-text msg))
             res-str  (when is-end
-                       (if is-error
+                       (if (or is-error denied)
                          ;; The per-tool formatter would say "2 lines" — for a
                          ;; failure the first line IS the information.
                          (truncate-to (first-line (:result msg))
                                       (max 20 (- w 30)))
                          (or (:custom-one-line-result msg)
                              (format-one-line-result-for-tool tname (:result msg) args))))
-            base-c   (if is-error ec mc)
+            base-c   (cond denied wc is-error ec :else mc)
             line     (str base-c icon " " (or tname "?")
                           (when (seq arg-str) (str " " arg-str))
                           (when (seq status)
@@ -370,7 +377,9 @@
                        :else           0)
             body     (when (pos? limit)
                        (expanded-lines
-                        (tool-body-rows tname msg is-error {:ec ec :gc gc :mc mc})
+                        ;; A refused call shows its reason, never the diff
+                        ;; or content of an edit that did not happen.
+                        (tool-body-rows tname msg (or is-error denied) {:ec ec :gc gc :mc mc})
                         limit w mc))]
         ;; Final width-safety guard: pi-tui crashes if any line exceeds
         ;; the terminal width. Long MCP arg lists (e.g. multi_read

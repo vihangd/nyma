@@ -99,3 +99,33 @@
                     (-> (expect (count (r/apply-empty-turn msgs "a"))) (.toBe 2))
                     (-> (expect (count (r/apply-empty-turn msgs ""))) (.toBe 2))
                     (-> (expect (count (r/apply-empty-turn [{:role "user" :content "q"}] "  reply "))) (.toBe 1)))))))
+
+(describe "app-reducers/turn footer + refused tool calls"
+          (fn []
+            (it "formats `in <dur> • <clock>` and honours ui.timestamps"
+                (fn []
+                  (let [at (js/Date. 2026 0 1 14 5)]
+                    (-> (expect (r/turn-footer 12400 at "24h")) (.toBe "in 12s • 14:05"))
+                    (-> (expect (r/turn-footer 125000 at nil)) (.toBe "in 2m5s • 14:05"))
+                    (-> (expect (r/turn-footer 1000 at "12h")) (.toMatch (js/RegExp. "^in 1s • 02:05 pm$" "i")))
+                    (-> (expect (r/turn-footer 1000 at "off")) (.toBeFalsy)))))
+
+            (it "stamps the footer on the last assistant row only"
+                (fn []
+                  (let [out (r/stamp-turn-footer [{:role "assistant" :content "a"}
+                                                  {:role "assistant" :content "b"}
+                                                  {:role "tool-end"}] "in 1s • 14:05")]
+                    (-> (expect (:footer (nth out 0))) (.toBeFalsy))
+                    (-> (expect (:footer (nth out 1))) (.toBe "in 1s • 14:05"))
+                    (-> (expect (count (r/stamp-turn-footer [{:role "user"}] "x"))) (.toBe 1))
+                    ;; a turn with no reply of its own leaves the previous turn's footer
+                    (-> (expect (:footer (first (r/stamp-turn-footer
+                                                 [{:role "assistant" :footer "old"} {:role "user"}] "new"))))
+                        (.toBe "old"))
+                    (-> (expect (:footer (first (r/stamp-turn-footer [{:role "assistant"}] nil)))) (.toBeFalsy)))))
+
+            (it "carries :cancelled from the end event, so a refusal is not drawn as a failure"
+                (fn []
+                  (let [out (end! [] {:toolName "bash" :execId "e1" :result "Permission denied" :cancelled true})]
+                    (-> (expect (:cancelled (last out))) (.toBe true))
+                    (-> (expect (:is-error (last out))) (.toBeFalsy)))))))

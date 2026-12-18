@@ -328,6 +328,9 @@
                                :resultEnvelope (:result-envelope ctx)
                                :details        (:result-details ctx)
                                :isError        (:result-is-error ctx)
+                               ;; Refused (permission, hook, approval), not
+                               ;; failed: the UI draws it as a warning.
+                               :cancelled      (boolean (:cancelled ctx))
                                :contentParts   (:result-content-parts ctx)}
                         custom-result (assoc :customOneLineResult custom-result)
                         (and display (.-icon display)) (assoc :customIcon (.-icon display))

@@ -923,7 +923,8 @@ with every section below present.
                                :trigger trigger
                                :before  usage
                                :after   after})
-              {:before usage :after after :summariser :extension}))
+              {:before usage :after after :summariser :extension
+               :summarized (count to-summarize) :kept (count to-keep)}))
 
           ;; Main path: use compact-with-retry (validates + one fix-retry).
           ;; Also reached when an extension offered a summary that did not
@@ -1032,6 +1033,7 @@ with every section below present.
                                :before  usage
                                :after   after})
               {:before usage :after after :summariser :built-in
+               :summarized (count to-summarize) :kept (count to-keep)
                :rejected rejected-errors}))))))
           (finally (cleanup-precompact-dump dump)))))))
 
@@ -1068,16 +1070,22 @@ with every section below present.
    and after: a two-turn session whose six-section summary was longer than the
    turns it replaced printed `Nothing to compact` while the session file got a
    summary and the next resume showed it. Only a nil result means nothing ran."
-  [result]
+  [result & [session-file]]
   (if-not result
     "Nothing to compact"
-    (let [{:keys [before after summariser rejected]} result]
+    (let [{:keys [before after summariser rejected summarized kept]} result]
       (str "Compacted ~" before " → ~" after " tokens"
+           (when (number? summarized)
+             (str ": " summarized " messages summarised, " kept " kept word for word"))
            (when (= summariser :built-in)
              (str " (built-in summariser"
                   (when (seq rejected)
                     (str "; the extension summary was rejected: " (str/join "; " rejected)))
-                  ")"))))))
+                  ")"))
+           ;; The session file is append-only: the summarised messages are
+           ;; still in it, so that is the transcript to point at.
+           (when (seq session-file)
+             (str "\nFull history: " session-file))))))
 
 (defn ^:async maybe-auto-compact!
   "Compact BETWEEN turns when context has crossed the trigger point.

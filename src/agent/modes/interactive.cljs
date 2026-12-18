@@ -695,6 +695,9 @@
         ;; When the current turn or slash command started; the status line's
         ;; elapsed clock derives from it at render, so the 100 ms tick moves it.
         stream-start (atom nil)
+        ;; Same instant, but not cleared when streaming stops: agent_end reads
+        ;; it for the reply footer.
+        turn-start   (atom nil)
         ;; A slash command in flight: shows `<cmd>…` with the clock, without
         ;; setting `streaming` (which would change steer routing).
         busy         (atom false)
@@ -806,6 +809,7 @@
         (fn [on?]
           (reset! streaming (boolean on?))
           (reset! stream-start (when on? (js/Date.now)))
+          (when on? (reset! turn-start (js/Date.now)))
           ;; Also into the agent's state atom — cli's SIGINT handler reads it
           ;; there to tell an in-flight turn from an idle prompt.
           (mark-streaming! agent on?)
@@ -883,7 +887,15 @@
         on-agent-end
         (fn [data]
           (update-messages!
-           (fn [msgs] (reducers/apply-empty-turn msgs (:text data)))))
+           (fn [msgs]
+             (let [now (js/Date.now)
+                   s   (when-let [sm (:settings agent)]
+                         (when (fn? (:get sm)) ((:get sm))))]
+               (-> (reducers/apply-empty-turn msgs (:text data))
+                   (reducers/stamp-turn-footer
+                    (when @turn-start
+                      (reducers/turn-footer (- now @turn-start) (js/Date. now)
+                                            (get-in s [:ui :timestamps])))))))))
 
         ;; ── Submit / steer ────────────────────────────────────────────────
         border-atom    (atom nil)

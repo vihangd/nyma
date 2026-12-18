@@ -65,4 +65,12 @@
                                                   (events-offering nil)
                                                   {:gen-fn (gen-stub six-section)}))]
                     (-> (expect result) (.toBeFalsy))
-                    (-> (expect (compaction-receipt result)) (.toBe "Nothing to compact")))))))
+                    (-> (expect (compaction-receipt result)) (.toBe "Nothing to compact")))))
+
+            (it "counts what was summarised and points at the session file"
+                (fn []
+                  (let [text (compaction-receipt {:before 900 :after 100 :summariser :extension
+                                                  :summarized 12 :kept 3}
+                                                 "/tmp/s.jsonl")]
+                    (-> (expect text) (.toContain "12 messages summarised, 3 kept word for word"))
+                    (-> (expect text) (.toContain "Full history: /tmp/s.jsonl")))))))

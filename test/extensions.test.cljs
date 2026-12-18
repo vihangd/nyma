@@ -433,6 +433,13 @@
                         (.toThrow "use provider/model"))
                     (-> (expect (.-model (:config agent))) (.toBe before)))))
 
+            (it "a model OBJECT is used as is, not stringified"
+                (fn []
+                  (let [{:keys [agent api]} (make-api)
+                        m #js {:modelId "gpt-4o" :provider "openai.chat"}]
+                    (.setModel api m)
+                    (-> (expect (.-model (:config agent))) (.toBe m)))))
+
             (it "a blank id throws"
                 (fn []
                   (let [{:keys [agent api]} (make-api)]
